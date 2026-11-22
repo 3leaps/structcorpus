@@ -420,6 +420,50 @@ class TestSpec15(CaseRepo):
             self.assertEqual(r5["policy"], r4["policy"])
 
 
+SPEC_V16_URL = "https://github.com/3leaps/yamlprims/blob/spec-v1.6/docs/spec/yamlprims-spec.md"
+SPEC_V16_COMMIT = "5affd7609e352bba8ca2bb3f285c42c945927f52"
+SPEC_V16_SHA256 = "c3edb969a9c84c9dd118f5177124bf529d4f3fb89dbe04ebe13e1f0df86c95be"
+SPEC16_PROFILES = {
+    "yamlprims-core.r6.json",
+    "yamlprims-core-merge-apply.r6.json",
+    "yamlprims-core-merge-as-key.r6.json",
+    "yamlprims-core-stream.r6.json",
+}
+
+
+class TestSpec16(CaseRepo):
+    """Profiles that cite yamlprims specification revision 1.6."""
+
+    def test_named_profiles_cite_the_tagged_bytes(self):
+        seen = set()
+        for name in os.listdir(os.path.join(self.root, "manifests", "yaml", "profiles")):
+            with open(os.path.join(self.root, "manifests", "yaml", "profiles", name)) as fh:
+                prof = json.load(fh)
+            urls = [c["url"] for c in prof["cites"]]
+            if SPEC_V16_URL in urls:
+                seen.add(name)
+                revision = prof["cites"][0]["revision"]
+                self.assertIn(SPEC_V16_COMMIT, revision, name)
+                self.assertIn(SPEC_V16_SHA256, revision, name)
+                self.assertNotIn("limits", prof, name)
+            else:
+                self.assertNotIn(name, SPEC16_PROFILES, name)
+        self.assertEqual(seen, SPEC16_PROFILES)
+
+    def test_r6_policy_matches_r5(self):
+        for name in SPEC16_PROFILES:
+            r5_name = name.replace(".r6.json", ".r5.json")
+            with open(os.path.join(self.root, "manifests", "yaml", "profiles", name)) as fh:
+                r6 = json.load(fh)
+            with open(os.path.join(self.root, "manifests", "yaml", "profiles", r5_name)) as fh:
+                r5 = json.load(fh)
+            self.assertEqual(r6["id"], r5["id"])
+            self.assertEqual(r6["revision"], 6)
+            self.assertEqual(r6["dialect"], r5["dialect"])
+            self.assertEqual(r6["scalar_schema"], r5["scalar_schema"])
+            self.assertEqual(r6["policy"], r5["policy"])
+
+
 class TestEventNotations(CaseRepo):
     """Validation of both event notations on a committed record (DDR-0010)."""
 

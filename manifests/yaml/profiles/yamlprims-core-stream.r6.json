@@ -1,0 +1,28 @@
+{
+  "schema_version": "profile/v1",
+  "id": "yamlprims-core-stream",
+  "revision": 6,
+  "dialect": "yaml-1.2.2",
+  "scalar_schema": "core",
+  "policy": {
+    "duplicate_keys": "reject",
+    "merge_keys": "reject",
+    "integer_range": "i128-u128",
+    "documents": "stream",
+    "unknown_tags": "tagged-str",
+    "flow_indentation": "strict"
+  },
+  "cites": [
+    {
+      "title": "yamlprims specification",
+      "url": "https://github.com/3leaps/yamlprims/blob/spec-v1.6/docs/spec/yamlprims-spec.md",
+      "revision": "1.6 (tag spec-v1.6, commit 5affd7609e352bba8ca2bb3f285c42c945927f52, sha256 c3edb969a9c84c9dd118f5177124bf529d4f3fb89dbe04ebe13e1f0df86c95be)"
+    },
+    {
+      "title": "YAML Ain't Markup Language (YAML) version 1.2",
+      "url": "https://yaml.org/spec/1.2.2/",
+      "revision": "1.2.2 (2021-10-01)"
+    }
+  ],
+  "description": "Default source-loader options of the yamlprims specification revision 1.6 for multi-document entrypoints (section 5.5): YAML 1.2.2 Core resolution (section 4), integers limited to i128::MIN..=u128::MAX, explicit core tags directing resolution, non-core tags retained with a raw string inner, duplicate keys rejected (section 5.2), strict flow indentation in every parsing pass (section 9), merge directives rejected, every document present returned, and an empty stream yielding zero documents. Error kinds are the specification's snake_case ErrorKind names. Retained source-loader policy fields and section 4.4 !!merge expectations match revision 1.5; revision 1.6 adds bounded byte-slice, reader, and writer entrypoints (1.6/E-1), the YAML 1.1 to YAML 1.2.2 Core migration lint and its yamlprims-lint/1 wire format (1.6/E-2), the command-line contract (1.6/E-3), and milestone alignment (1.6/E-4). This file carries no cases."
+}
