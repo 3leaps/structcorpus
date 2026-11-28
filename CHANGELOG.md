@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - `make release-prepare-tag-message` drafts a new tag message from the release's dated `CHANGELOG.md` section, copied as written after the changelog passes its release guard. The draft carries a review-marker line that tagging refuses until it is deleted.
+- The tag-ruleset inspection script used by the tag targets refuses a generic `RELEASE_TAG` and requires its tag argument to equal `STRUCTCORPUS_RELEASE_TAG`, like the other release scripts.
+- `scripts/release-guard-tag-version.sh` checks the release tag input before it runs any git command, so a generic `RELEASE_TAG` is refused even outside a repository.
 
 ## [0.1.0] - 2026-11-23
 

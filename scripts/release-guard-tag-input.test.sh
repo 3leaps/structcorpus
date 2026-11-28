@@ -53,7 +53,8 @@ done
 
 # Direct entrypoints, bypassing Make.
 for script in release-preflight.sh release-verify-tag.sh release-verify-remote-tag.sh \
-  release-verify-published-tag.sh verify-pinned-tag.sh release-tag.sh release-push-tag.sh; do
+  release-verify-published-tag.sh verify-pinned-tag.sh release-tag.sh release-push-tag.sh \
+  release-inspect-tag-ruleset.sh release-guard-tag-version.sh; do
   refused 'generic RELEASE_TAG alias is forbidden' env RELEASE_TAG= STRUCTCORPUS_RELEASE_TAG="$good" "./scripts/$script"
 done
 for mode in prepare-message local-tag remote-push; do
@@ -67,10 +68,32 @@ refused 'generic RELEASE_TAG alias is forbidden' env RELEASE_TAG= STRUCTCORPUS_R
   exit 1
 }
 
+# Each entrypoint refuses before it loads any other release code: run it from
+# a copy that holds only the entrypoint and the guard, so a refusal from any
+# later step fails to load instead.
+isolated="$scratch/isolated"
+mkdir -p "$isolated/scripts"
+cp scripts/release-guard-tag-input.sh "$isolated/scripts/"
+for script in release-preflight.sh release-verify-tag.sh release-verify-remote-tag.sh \
+  release-verify-published-tag.sh verify-pinned-tag.sh release-tag.sh release-push-tag.sh \
+  release-inspect-tag-ruleset.sh release-guard-tag-version.sh \
+  release-tag-operator.sh; do
+  cp "scripts/$script" "$isolated/scripts/"
+  refused 'generic RELEASE_TAG alias is forbidden' env RELEASE_TAG= STRUCTCORPUS_RELEASE_TAG="$good" \
+    "$isolated/scripts/$script" prepare-message
+  refused 'STRUCTCORPUS_RELEASE_TAG is required' env -u STRUCTCORPUS_RELEASE_TAG "$isolated/scripts/$script" prepare-message
+  refused 'must be canonical' env STRUCTCORPUS_RELEASE_TAG="$version" "$isolated/scripts/$script" prepare-message
+done
+
+# The ruleset advisory inspects only the release tag it was given.
+refused 'must be STRUCTCORPUS_RELEASE_TAG' env STRUCTCORPUS_RELEASE_TAG="$good" ./scripts/release-inspect-tag-ruleset.sh v9.9.9
+refused 'must be STRUCTCORPUS_RELEASE_TAG' env STRUCTCORPUS_RELEASE_TAG="$good" ./scripts/release-inspect-tag-ruleset.sh
+
 # Relative invocation: from scripts/ and from outside the repository root.
 repo_name="$(basename "$root")"
 for script in release-preflight.sh release-verify-tag.sh release-verify-remote-tag.sh \
   release-verify-published-tag.sh verify-pinned-tag.sh release-tag.sh release-push-tag.sh \
+  release-inspect-tag-ruleset.sh release-guard-tag-version.sh \
   release-tag-operator.sh; do
   refused 'generic RELEASE_TAG alias is forbidden' bash -c 'cd "$1/scripts" && exec env RELEASE_TAG= STRUCTCORPUS_RELEASE_TAG="$2" "./$3" prepare-message' _ "$root" "$good" "$script"
   refused 'generic RELEASE_TAG alias is forbidden' bash -c 'cd "$1/.." && exec env RELEASE_TAG= STRUCTCORPUS_RELEASE_TAG="$2" "./$4/scripts/$3" prepare-message' _ "$root" "$good" "$script" "$repo_name"
