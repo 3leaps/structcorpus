@@ -5,16 +5,17 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/structcorpus-release-guard.XXXXXX")"
 remote="$(mktemp -d "${TMPDIR:-/tmp}/structcorpus-release-remote.XXXXXX")"
-trap 'rm -rf "$fixture" "$fixture.bin" "$remote"' EXIT
+trap 'rm -rf "$fixture" "$fixture.out" "$fixture.bin" "$remote"' EXIT
 
 cp "$SCRIPT_DIR/release-guard-tag-version.sh" "$fixture/guard.sh"
 cp "$SCRIPT_DIR/release-gh.sh" "$fixture/release-gh.sh"
+cp "$SCRIPT_DIR/release-guard-tag-input.sh" "$fixture/release-guard-tag-input.sh"
 printf '1.2.3\n' >"$fixture/VERSION"
 git init -q -b main "$fixture"
 git init -q --bare -b main "$remote"
 git -C "$fixture" config user.name "release guard test"
 git -C "$fixture" config user.email "noreply@example.invalid"
-git -C "$fixture" add VERSION guard.sh release-gh.sh
+git -C "$fixture" add VERSION guard.sh release-gh.sh release-guard-tag-input.sh
 git -C "$fixture" commit -qm "fixture"
 git -C "$fixture" tag -a v1.2.3 -m "fixture"
 git -C "$fixture" remote add origin https://github.com/3leaps/structcorpus.git
@@ -43,7 +44,11 @@ expect_fail() {
 }
 
 # No tag is ever derived from VERSION.
-expect_fail run_guard ./guard.sh
+if run_guard ./guard.sh >"$fixture.out" 2>&1; then
+  echo 'expected failure without STRUCTCORPUS_RELEASE_TAG' >&2
+  exit 1
+fi
+grep -q 'STRUCTCORPUS_RELEASE_TAG is required' "$fixture.out"
 run_guard STRUCTCORPUS_RELEASE_TAG=v1.2.3 ./guard.sh >/dev/null
 for invalid in 1.2.3 vv1.2.3 "v1.2.3 " v1.2.3-rc.1 v1.2.3+build; do
   expect_fail run_guard STRUCTCORPUS_RELEASE_TAG="$invalid" ./guard.sh
