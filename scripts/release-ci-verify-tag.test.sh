@@ -79,6 +79,8 @@ sha="$c2" refused 'no longer points at the event commit' bind
 # refuse, both for the unchanged tag and after a same-commit replacement.
 after="$c1" refused 'does not name the pushed tag object' bind
 # bind: refusals.
+refused 'generic RELEASE_TAG alias is forbidden' bind RELEASE_TAG=
+refused 'generic RELEASE_TAG alias is forbidden' bind RELEASE_TAG=v1.2.3
 refused 'canonical' bind TAG=1.2.3
 refused 'event ref is not this tag' bind EVENT_REF=refs/tags/v9.9.9
 refused 'unexpected repository' bind GITHUB_REPOSITORY=other/repo
@@ -108,6 +110,7 @@ reset_fixture
 ci bind
 ci verify TAG_OBJECT="$object"
 grep -q '^verify-pinned-tag --published tag=v1.2.3$' "$FIXTURE_LOG"
+refused 'generic RELEASE_TAG alias is forbidden' verify TAG_OBJECT="$object" RELEASE_TAG=
 refused 'bound tag object' verify TAG_OBJECT=
 refused 'GitHub does not report' verify TAG_OBJECT="$object" FIXTURE_GH_VERIFIED=false
 if ci verify TAG_OBJECT="$object" FIXTURE_PIN=fail; then
@@ -125,4 +128,23 @@ reset_fixture
 ci bind
 refused 'moved during verification' verify TAG_OBJECT="$object" FIXTURE_MOVE_DURING="$c2"
 
-echo '[ok] CI tag verification is bound to the event tag object; refuses commit-only events and lightweight, moved, replaced and unverified tags'
+# The alias is refused before any other release code loads: a copy holding
+# only this script cannot reach release-gh.sh, so any later refusal would be a
+# load failure instead.
+isolated="$scratch/isolated"
+mkdir -p "$isolated/scripts"
+cp "$root/scripts/release-ci-verify-tag.sh" "$isolated/scripts/"
+for mode in bind verify; do
+  if (cd "$isolated" && env RELEASE_TAG= EVENT_SHA="$c1" EVENT_AFTER="$object" TAG_OBJECT="$object" \
+    ./scripts/release-ci-verify-tag.sh "$mode") >"$scratch/out" 2>&1; then
+    echo "error: isolated $mode accepted a generic RELEASE_TAG" >&2
+    exit 1
+  fi
+  grep -q 'generic RELEASE_TAG alias is forbidden' "$scratch/out" || {
+    echo "error: isolated $mode refused for another reason" >&2
+    cat "$scratch/out" >&2
+    exit 1
+  }
+done
+
+echo '[ok] CI tag verification refuses a generic RELEASE_TAG first; is bound to the event tag object; refuses commit-only events and lightweight, moved, replaced and unverified tags'
