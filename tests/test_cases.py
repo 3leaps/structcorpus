@@ -420,6 +420,106 @@ class TestSpec15(CaseRepo):
             self.assertEqual(r5["policy"], r4["policy"])
 
 
+SPEC_V16_URL = "https://github.com/3leaps/yamlprims/blob/spec-v1.6/docs/spec/yamlprims-spec.md"
+SPEC_V16_COMMIT = "5affd7609e352bba8ca2bb3f285c42c945927f52"
+SPEC_V16_SHA256 = "c3edb969a9c84c9dd118f5177124bf529d4f3fb89dbe04ebe13e1f0df86c95be"
+SPEC_V16_CITE = {
+    "title": "yamlprims specification",
+    "url": SPEC_V16_URL,
+    "revision": f"1.6 (tag spec-v1.6, commit {SPEC_V16_COMMIT}, sha256 {SPEC_V16_SHA256})",
+}
+SPEC16_PROFILES = {
+    "yamlprims-core.r6.json",
+    "yamlprims-core-merge-apply.r6.json",
+    "yamlprims-core-merge-as-key.r6.json",
+    "yamlprims-core-stream.r6.json",
+}
+SPEC16_DESCRIPTION_TAIL = (
+    "Retained source-loader policy fields and section 4.4 !!merge expectations match revision 1.5; "
+    "revision 1.6 adds bounded byte-slice, reader, and writer entrypoints (1.6/E-1), the YAML 1.1 to "
+    "YAML 1.2.2 Core migration lint and its yamlprims-lint/1 wire format (1.6/E-2), the command-line "
+    "contract (1.6/E-3), and milestone alignment (1.6/E-4). This file carries no cases."
+)
+
+
+class TestSpec16(CaseRepo):
+    """Profiles that cite yamlprims specification revision 1.6."""
+
+    def _profile(self, name):
+        with open(os.path.join(self.root, "manifests", "yaml", "profiles", name)) as fh:
+            return json.load(fh)
+
+    def _check_r6(self, name, r6, r5):
+        """An r6 profile is its r5 counterpart with revision 6, the spec-v1.6 citation and the 1.6 description."""
+        self.assertEqual(r6["revision"], 6, name)
+        self.assertEqual(r6["cites"][0], SPEC_V16_CITE, name)
+        self.assertEqual(r6["cites"][1:], r5["cites"][1:], name)
+        head = r5["description"].split("Retained source-loader policy fields", 1)[0]
+        self.assertIn("yamlprims specification revision 1.5", head, name)
+        expected = head.replace("revision 1.5", "revision 1.6") + SPEC16_DESCRIPTION_TAIL
+        self.assertEqual(r6["description"], expected, name)
+        self.assertNotIn("limits", r6, name)
+        rest = {k: v for k, v in r6.items() if k not in ("revision", "cites", "description")}
+        self.assertEqual(rest, {k: v for k, v in r5.items() if k not in ("revision", "cites", "description")}, name)
+
+    def test_named_profiles_cite_the_tagged_bytes(self):
+        seen = set()
+        for name in os.listdir(os.path.join(self.root, "manifests", "yaml", "profiles")):
+            prof = self._profile(name)
+            if any(SPEC_V16_URL == c["url"] for c in prof["cites"]):
+                seen.add(name)
+            else:
+                self.assertNotIn(name, SPEC16_PROFILES, name)
+        self.assertEqual(seen, SPEC16_PROFILES)
+
+    def test_r6_matches_r5_except_citation_and_description(self):
+        for name in sorted(SPEC16_PROFILES):
+            self._check_r6(name, self._profile(name), self._profile(name.replace(".r6.json", ".r5.json")))
+
+    def test_check_rejects_citation_and_description_drift(self):
+        """Negative controls: each alteration of a committed r6 profile must fail the check."""
+
+        def cite_revision(p):
+            p["cites"][0]["revision"] = p["cites"][0]["revision"].replace("1.6", "1.5")
+
+        def cite_url(p):
+            p["cites"][0]["url"] = p["cites"][0]["url"].replace("spec-v1.6", "spec-v1.5")
+
+        def cite_commit(p):
+            p["cites"][0]["revision"] = p["cites"][0]["revision"].replace(SPEC_V16_COMMIT[:8], "00000000")
+
+        def secondary_cite(p):
+            p["cites"][1]["revision"] = "1.2.1"
+
+        def description_version(p):
+            p["description"] = p["description"].replace("revision 1.6", "revision 1.5")
+
+        def description_errata(p):
+            p["description"] = p["description"].replace("(1.6/E-2)", "")
+
+        def policy(p):
+            p["policy"]["duplicate_keys"] = "last-wins"
+
+        mutations = [
+            cite_revision,
+            cite_url,
+            cite_commit,
+            secondary_cite,
+            description_version,
+            description_errata,
+            policy,
+        ]
+        for name in sorted(SPEC16_PROFILES):
+            r5 = self._profile(name.replace(".r6.json", ".r5.json"))
+            self._check_r6(name, self._profile(name), r5)
+            for mutate in mutations:
+                r6 = copy.deepcopy(self._profile(name))
+                mutate(r6)
+                self.assertNotEqual(r6, self._profile(name), f"{name}: {mutate.__name__} did not change the profile")
+                with self.assertRaises(AssertionError, msg=f"{name}: {mutate.__name__} passed the check"):
+                    self._check_r6(name, r6, r5)
+
+
 class TestEventNotations(CaseRepo):
     """Validation of both event notations on a committed record (DDR-0010)."""
 
