@@ -20,21 +20,27 @@ check() { # check <schema> <data> <expect: pass|fail>
   fi
 }
 
+# schema_for <kind> <format>: the record schema a format uses (DDR-0016 gives JSON its own).
+schema_for() {
+  if [ "$2" = json ]; then echo "json-$1.v1.schema.json"; else echo "$1.v1.schema.json"; fi
+}
+
 status=0
 n=0
 # Registry paths are fixed per format (DDR-0014); corpus.py validate rejects any
 # other layout, so these globs see every registered shard and registry file.
 check formats.v1.schema.json "$root/manifests/formats.json" pass || status=1
 for shard in "$root"/manifests/*/cases.jsonl; do
+  case_schema="$(schema_for case "$(basename "$(dirname "$shard")")")"
   while IFS= read -r line || [ -n "$line" ]; do
     [ -z "$line" ] && continue
     n=$((n + 1))
     printf '%s\n' "$line" >"$work/case-$n.json"
-    check case.v1.schema.json "$work/case-$n.json" pass || status=1
+    check "$case_schema" "$work/case-$n.json" pass || status=1
   done <"$shard"
 done
 for f in "$root"/manifests/*/profiles/*.json; do
-  check profile.v1.schema.json "$f" pass || status=1
+  check "$(schema_for profile "$(basename "$(dirname "$(dirname "$f")")")")" "$f" pass || status=1
 done
 for f in "$root"/manifests/*/span-conventions/*.json; do
   check span-convention.v1.schema.json "$f" pass || status=1
@@ -43,7 +49,7 @@ for f in "$root"/manifests/*/upstreams.lock.json; do
   check upstreams-lock.v1.schema.json "$f" pass || status=1
 done
 for f in "$root"/recipes/*/*.json; do
-  check recipe.v1.schema.json "$f" pass || status=1
+  check "$(schema_for recipe "$(basename "$(dirname "$f")")")" "$f" pass || status=1
 done
 neg=0
 for f in "$root"/tests/schema-negative/*.json; do

@@ -1,8 +1,8 @@
 # structcorpus
 
 Public, reproducible test material for structured-document readers and their
-language bindings. YAML comes first; JSON and XML namespaces are reserved
-until a consumer needs them.
+language bindings. YAML and JSON are implemented; the XML namespace is
+reserved until a consumer needs it.
 
 structcorpus holds the inputs, the expected properties, the provenance
 records, and the generators. It does not contain a parser. Each consumer
@@ -63,14 +63,19 @@ is the generated index of every format's static cases; regenerate it with
 `python3 tools/corpus.py aggregate` after editing a shard. The record formats
 are defined in
 [DDR-0003](docs/decisions/DDR-0003-case-record-and-value-notation.md) and
-`schemas/`.
+`schemas/`. JSON cases live in `manifests/json/cases.jsonl`, with inputs under
+`fixtures/json/` and profiles in `manifests/json/profiles/`. Their records,
+syntax and canonical-output expectations, and refusal vocabulary are defined
+in [DDR-0016](docs/decisions/DDR-0016-json-format.md). The aggregate holds
+both formats, so a reader selects records by `format`.
 
 See [PDR-0001](docs/decisions/PDR-0001-staged-releases.md) for the release
 stages.
 
 ## Status
 
-YAML 1.2.2 cases and recipes ship from `v0.1.0`; JSON and XML remain
+YAML 1.2.2 cases and recipes ship from `v0.1.0`. JSON (RFC 8259, with RFC
+8785 canonical-output expectations) is implemented after `v0.1.0`; XML remains
 reserved. Coverage is tracked in [docs/coverage.md](docs/coverage.md), and
 changes in [CHANGELOG.md](CHANGELOG.md).
 

@@ -19,6 +19,24 @@ SHARD = "manifests/yaml/cases.jsonl"
 TESTFMT = {"dialects": ("yaml-1.2.2",), "inventories": ("cases", "fixtures"), "generated_input_extension": ".yaml"}
 
 
+def yaml_only(root):
+    """Reduce a scratch copy to the YAML registry: these mechanism tests predate a second
+    format and use json as their example of an unregistered one. JSON itself is covered on
+    the full tree in test_json.py."""
+    for tree in ("manifests/json", "fixtures/json", "recipes/json", "generators/json"):
+        shutil.rmtree(os.path.join(root, *tree.split("/")), ignore_errors=True)
+    reg_path = os.path.join(root, *corpus.FORMATS_REL.split("/"))
+    with open(reg_path) as fh:
+        doc = json.load(fh)
+    doc["formats"].pop("json", None)
+    with open(reg_path, "w") as fh:
+        fh.write(json.dumps(doc, indent=2) + "\n")
+    shutil.copyfile(
+        os.path.join(root, *"manifests/yaml/cases.jsonl".split("/")),
+        os.path.join(root, *corpus.AGGREGATE_REL.split("/")),
+    )
+
+
 def _git_checkout_root():
     """The real path of the git work tree containing REPO (a clone or linked worktree), or None."""
     if not shutil.which("git"):
@@ -47,6 +65,7 @@ class LayoutRepo(unittest.TestCase):
                 os.path.join(REPO, sub), os.path.join(self.root, sub), ignore=shutil.ignore_patterns("__pycache__")
             )
         shutil.copy(os.path.join(REPO, ".gitattributes"), self.root)
+        yaml_only(self.root)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -94,12 +113,12 @@ class TestShippedLayout(LayoutRepo):
     def test_shipped_tree_is_valid(self):
         self.assertEqual(self.errors(), [])
 
-    def test_only_yaml_is_registered_and_implemented(self):
+    def test_registered_and_implemented_formats(self):
         errors = []
         formats = corpus.load_formats(REPO, errors)
         self.assertEqual(errors, [])
-        self.assertEqual(sorted(formats), ["yaml"])
-        self.assertEqual(sorted(corpus.IMPLEMENTED_FORMATS), ["yaml"])
+        self.assertEqual(sorted(formats), ["json", "yaml"])
+        self.assertEqual(sorted(corpus.IMPLEMENTED_FORMATS), ["json", "yaml"])
         for kind, pattern in corpus.INVENTORY_PATHS.items():
             self.assertEqual(formats["yaml"][kind], pattern.format("yaml"))
         self.assertEqual(formats["yaml"]["generated_input_extension"], ".yaml")
@@ -126,10 +145,12 @@ class TestShippedLayout(LayoutRepo):
         self.assertEqual(errors, [])
         with open(os.path.join(REPO, *corpus.AGGREGATE_REL.split("/")), "rb") as fh:
             aggregate = fh.read()
-        with open(os.path.join(REPO, *SHARD.split("/")), "rb") as fh:
-            shard = fh.read()
+        shards = b""
+        for rel in ("manifests/json/cases.jsonl", SHARD):  # sorted format-id order
+            with open(os.path.join(REPO, *rel.split("/")), "rb") as fh:
+                shards += fh.read()
         self.assertEqual(aggregate, expected)
-        self.assertEqual(aggregate, shard)  # YAML is the only format, so the aggregate is its shard
+        self.assertEqual(aggregate, shards)
 
     def test_every_declared_inventory_is_consumed(self):
         errors = []
@@ -382,13 +403,13 @@ class TestRegistryContract(LayoutRepo):
         self.assertRejected("manifests/formats.json: yaml: status must be \"active\", not 'reserved'")
 
     def test_active_entry_for_unimplemented_format(self):
-        self.write("manifests/json/cases.jsonl", self.read(SHARD).splitlines(True)[0])
+        self.write("manifests/xml/cases.jsonl", self.read(SHARD).splitlines(True)[0])
         doc = self.registry()
-        doc["formats"]["json"] = {"status": "active", "dialects": ["rfc8259"], "cases": "manifests/json/cases.jsonl"}
+        doc["formats"]["xml"] = {"status": "active", "dialects": ["xml-1.0"], "cases": "manifests/xml/cases.jsonl"}
         self.save_registry(doc)
         errs = self.errors()
         self.assertRejected(
-            "manifests/formats.json: json: format is not implemented by this tool; an active entry does not enable it",
+            "manifests/formats.json: xml: format is not implemented by this tool; an active entry does not enable it",
             errs,
         )
         errors = []
