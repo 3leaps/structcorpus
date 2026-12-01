@@ -9,7 +9,7 @@
     "unpaired_surrogates": "refuse",
     "noncharacters": "refuse",
     "integer_precision": "unspecified",
-    "number_magnitude": "unspecified",
+    "number_magnitude": "refuse",
     "detection_order": "unspecified"
   },
   "cites": [
@@ -29,5 +29,5 @@
       "revision": "RFC 8785 (June 2020)"
     }
   ],
-  "description": "RFC-only canonical output: RFC 8785 serialization of a JSON text (RFC 8259) that meets I-JSON (RFC 7493). Duplicate member names, escaped surrogates that do not form a high-then-low pair, and noncharacters are refused (RFC 7493 sections 2.1 and 2.3). The RFCs leave a leading byte-order mark, integer precision, number magnitude, and the choice among several defects open, so no case under this profile expects an outcome that depends on them. No limits. This file carries no cases."
+  "description": "RFC-only canonical output: RFC 8785 serialization of a JSON text (RFC 8259) that meets I-JSON (RFC 7493). Duplicate member names, escaped surrogates that do not form a high-then-low pair, and noncharacters are refused (RFC 7493 sections 2.1 and 2.3), and so is a number whose value rounds to infinity, because JCS number data must be expressible as binary64 values and Infinity must cause an error (RFC 8785 sections 3.1 and 3.2.2.3). The RFCs leave a leading byte-order mark, integer precision, and the choice among several defects open, so no case under this profile expects an outcome that depends on them. No limits. This file carries no cases."
 }

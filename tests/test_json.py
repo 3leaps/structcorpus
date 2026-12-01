@@ -261,6 +261,62 @@ class TestJsonCaseChecks(JsonRepo):
         self.save_case(rec)
         self.assertRejected("unsupported schema_version 'case/v1'")
 
+    def test_null_layers_are_rejected(self):
+        for layers, needles in (
+            ({"syntax": None}, ["syntax must be an object"]),
+            ({"canonical": None}, ["canonical must be a non-empty list"]),
+            ({"syntax": None, "canonical": None}, ["syntax must be an object", "canonical must be a non-empty list"]),
+        ):
+            rec = self.case("json.structure.duplicate-member")
+            rec["expectations"] = layers
+            self.save_case(rec)
+            errs = self.errors()
+            for needle in needles:
+                self.assertRejected(needle, errs)
+
+    def test_malformed_canonical_metadata_is_reported_not_raised(self):
+        variants = (
+            ([None, None], "a canonical entry must be an object"),
+            ([{"profile": ["canonprims-jcs"], "profile_revision": 1, "error": {}}], "profile must be a string"),
+            ([{"profile": "canonprims-jcs", "profile_revision": True, "error": {}}], "profile_revision an integer"),
+            (
+                [
+                    {
+                        "profile": "canonprims-jcs",
+                        "profile_revision": 1,
+                        "error": {"phase": "structure", "kind": ["duplicate_member"]},
+                    }
+                ],
+                "error phase, kind, and limit must be strings",
+            ),
+            (
+                [{"profile": "canonprims-jcs", "profile_revision": 1, "error": ["duplicate_member"]}],
+                "error must be an object",
+            ),
+        )
+        for canonical, needle in variants:
+            rec = self.case("json.structure.duplicate-member")
+            rec["expectations"]["canonical"] = canonical
+            self.save_case(rec)
+            self.assertRejected(needle)
+
+    def test_list_reports_canonical_profiles(self):
+        rows = {r["name"]: r for r in corpus.list_entries(self.root, "smoke")}
+        self.assertEqual(
+            rows["json.limit.members-over-two"]["profile"], "canonprims-jcs r1,canonprims-jcs-members2 r1,ijson-jcs r1"
+        )
+
+    def test_rfc_only_profile_refuses_infinity(self):
+        # RFC 8785 sections 3.1 and 3.2.2.3: number data must be binary64 and Infinity must cause an error.
+        self.assertEqual(self.profile("ijson-jcs")["policy"]["number_magnitude"], "refuse")
+        rec = self.case("json.value.exponent-overflow")
+        kinds = {e["profile"]: e["error"]["kind"] for e in rec["expectations"]["canonical"]}
+        self.assertEqual(kinds, {"canonprims-jcs": "non_finite_number", "ijson-jcs": "non_finite_number"})
+        doc = self.profile("ijson-jcs")
+        doc["policy"]["number_magnitude"] = "unspecified"
+        self.save_profile(doc)
+        self.assertRejected("non_finite_number is not expected under ijson-jcs r1, whose number_magnitude policy")
+
 
 class TestJsonProfileChecks(JsonRepo):
     def test_policy_must_be_complete_and_closed(self):

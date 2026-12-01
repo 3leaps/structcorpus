@@ -159,7 +159,7 @@ outcome these consumers check is the canonical byte string or a refusal.
 
    | Profile | Cites | Policy | Limits |
    | --- | --- | --- | --- |
-   | `ijson-jcs` r1 | RFC 8259, RFC 7493, RFC 8785 | refuses duplicate names, unpaired surrogates and noncharacters (RFC 7493 §§2.1, 2.3); byte-order mark, integer precision, number magnitude and detection order `unspecified` | none |
+   | `ijson-jcs` r1 | RFC 8259, RFC 7493, RFC 8785 | refuses duplicate names, unpaired surrogates and noncharacters (RFC 7493 §§2.1, 2.3), and numbers that round to infinity (RFC 8785 §§3.1, 3.2.2.3); byte-order mark, integer precision and detection order `unspecified` | none |
    | `canonprims-jcs` r1 | the above, plus the canonprims `jcs/rfc8785` scheme at `v0.1.5` | every choice refused; detection order cited | the scheme's defaults: 16 MiB, 128, 1,048,576, 16 MiB |
    | `canonprims-jcs-bytes2`, `-bytes4`, `-depth0`, `-depth1`, `-members0`, `-members2`, `-string3` r1 | as `canonprims-jcs` | as `canonprims-jcs` | the defaults, with the one named limit set to 2, 4, 0, 1, 0, 2 or 3 |
 

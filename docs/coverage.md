@@ -38,6 +38,6 @@ Release stages are defined in
 | yaml-test-suite import, Windows/Linux parity matrix | Planned, 0.3 |
 | Binding lifetime and streaming input surfaces | Unsupported until a consumer exposes them |
 | JSON format (DDR-0016): `json-case`, `json-profile`, and `json-recipe` records; syntax and canonical-output layers; profiles `ijson-jcs` r1, `canonprims-jcs` r1, and seven small-limit variants | Implemented |
-| JSON example cases: one per expectation layer and refusal phase (8 cases) and nesting-depth boundaries at `max_depth` 128 (6 generated cases), all `provisional` | Implemented, provisional |
+| JSON example cases: one per expectation layer and refusal phase (9 cases) and nesting-depth boundaries at `max_depth` 128 (6 generated cases), all `provisional` | Implemented, provisional |
 | JSON conformance cases (I-JSON acceptance and refusal, RFC 8785 output), boundary and scale recipes | Planned |
 | XML | Reserved |

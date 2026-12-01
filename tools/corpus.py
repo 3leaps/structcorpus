@@ -1082,10 +1082,16 @@ def check_json_canonical(entry, profile, errors, where):
             elif len(data) != size or hashlib.sha256(data).hexdigest() != out["sha256"]:
                 errors.append("%s: output text does not encode to the recorded sha256/bytes" % where)
         return
-    err = entry["error"] if isinstance(entry["error"], dict) else {}
+    err = entry["error"]
+    if not isinstance(err, dict):
+        errors.append("%s: error must be an object" % where)
+        return
     if set(err) - {"phase", "kind", "limit"}:
         errors.append("%s: error has unknown member(s)" % where)
     kind, phase = err.get("kind"), err.get("phase")
+    if not all(isinstance(v, str) for v in (kind, phase)) or not isinstance(err.get("limit", ""), str):
+        errors.append("%s: error phase, kind, and limit must be strings" % where)
+        return
     if kind not in JSON_KINDS:
         errors.append("%s: unknown error kind %r" % (where, kind))
         return
@@ -1099,7 +1105,8 @@ def check_json_canonical(entry, profile, errors, where):
     elif "limit" in err:
         errors.append("%s: only limit errors name a limit" % where)
     choice = JSON_KIND_POLICY.get(kind)
-    if choice and profile is not None and (profile.get("policy") or {}).get(choice) != "refuse":
+    policy = profile.get("policy") if isinstance(profile, dict) else None
+    if choice and profile is not None and (not isinstance(policy, dict) or policy.get(choice) != "refuse"):
         errors.append(
             "%s: %s is not expected under %s r%s, whose %s policy is not refuse"
             % (where, kind, profile.get("id"), profile.get("revision"), choice)
@@ -1116,10 +1123,13 @@ def check_json_case(root, rec, profiles, errors, where):
         errors.append("%s: unknown expectation layer(s) %s" % (where, ", ".join(unknown)))
     if not set(exp) & {"syntax", "canonical"}:
         errors.append("%s: no expectations" % where)
-    syntax = exp.get("syntax")
     status = None
-    if syntax is not None:
-        status = syntax.get("status") if isinstance(syntax, dict) else None
+    if "syntax" in exp:
+        syntax = exp["syntax"]
+        if not isinstance(syntax, dict):
+            errors.append("%s: syntax must be an object" % where)
+            syntax = {}
+        status = syntax.get("status")
         if status == "valid":
             if set(syntax) != {"status"}:
                 errors.append("%s: valid syntax carries no phase" % where)
@@ -1128,19 +1138,25 @@ def check_json_case(root, rec, profiles, errors, where):
                 errors.append("%s: invalid syntax needs phase input or syntax" % where)
         else:
             errors.append("%s: syntax.status must be valid or invalid" % where)
-    canonical = exp.get("canonical")
-    if canonical is not None:
+    if "canonical" in exp:
+        canonical = exp["canonical"]
         if not isinstance(canonical, list) or not canonical:
             errors.append("%s: canonical must be a non-empty list" % where)
             canonical = []
         seen = set()
         for i, entry in enumerate(canonical):
             here = "%s canonical[%d]" % (where, i)
-            key = (entry.get("profile"), entry.get("profile_revision")) if isinstance(entry, dict) else None
-            if key in seen:
-                errors.append("%s: profile %s r%s is listed twice" % (here, key[0], key[1]))
-            seen.add(key)
-            check_json_canonical(entry, profiles.get(key), errors, here)
+            if not isinstance(entry, dict):
+                errors.append("%s: a canonical entry must be an object" % here)
+                continue
+            pid, rev = entry.get("profile"), entry.get("profile_revision")
+            if not isinstance(pid, str) or not isinstance(rev, int) or isinstance(rev, bool):
+                errors.append("%s: profile must be a string and profile_revision an integer" % here)
+                continue
+            if (pid, rev) in seen:
+                errors.append("%s: profile %s r%d is listed twice" % (here, pid, rev))
+            seen.add((pid, rev))
+            check_json_canonical(entry, profiles.get((pid, rev)), errors, here)
             if status == "invalid" and isinstance(entry, dict) and "output" in entry:
                 errors.append("%s: a syntax-invalid input has no canonical output" % here)
     _check_review(rec, errors, where)
@@ -1836,7 +1852,10 @@ def list_entries(root, tier, show_budgets=False):
                 "tier": ex["tier"],
                 "profile": ",".join(
                     sorted(
-                        {"%s r%d" % (v["profile"], v["profile_revision"]) for v in rec["expectations"].get("value", [])}
+                        {
+                            "%s r%d" % (v["profile"], v["profile_revision"])
+                            for v in rec["expectations"].get("value", []) + rec["expectations"].get("canonical", [])
+                        }
                     )
                 )
                 or "-",
