@@ -16,8 +16,13 @@
 # the peeled commit, or the pushed tag object itself), EVENT_AFTER
 # (github.event.after, which must be the pushed annotated tag object; a commit
 # value is refused), GITHUB_REPOSITORY, GH_TOKEN; verify also needs TAG_OBJECT
-# (the bind output).
+# (the bind output). The tag comes only from the event: a generic RELEASE_TAG
+# is refused whenever it is set, even to an empty value.
 set -euo pipefail
+if [[ -n "${RELEASE_TAG+set}" ]]; then
+  echo 'error: generic RELEASE_TAG alias is forbidden; the CI check takes the tag from the push event (TAG)' >&2
+  exit 1
+fi
 for _git_var in $(compgen -e); do
   case "$_git_var" in
     GIT_COMMITTER_NAME | GIT_COMMITTER_EMAIL | GIT_AUTHOR_NAME | GIT_AUTHOR_EMAIL | GIT_CONFIG_NOSYSTEM) ;;
