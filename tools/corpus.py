@@ -1065,7 +1065,7 @@ def check_json_canonical(entry, profile, errors, where):
             errors.append("%s: output needs sha256 and bytes, and may add text" % where)
             return
         size = out["bytes"]
-        if not isinstance(out["sha256"], str) or not SHA256_RE.match(out["sha256"]):
+        if not isinstance(out["sha256"], str) or not SHA256_RE.fullmatch(out["sha256"]):
             errors.append("%s: output sha256 must be 64 lowercase hex digits" % where)
         if not isinstance(size, int) or isinstance(size, bool) or size < 0:
             errors.append("%s: output bytes must be a non-negative integer" % where)
@@ -1177,8 +1177,8 @@ def check_json_profile(rel, prof, entry, errors):
         bad = [k for k in JSON_POLICY_CHOICES if policy[k] not in ("refuse", "unspecified")]
         if bad or policy["detection_order"] not in ("cited", "unspecified"):
             errors.append("%s: policy choices are refuse or unspecified; detection_order is cited or unspecified" % rel)
-    lim = prof.get("limits")
-    if lim is not None:
+    if "limits" in prof:
+        lim = prof["limits"]
         if not isinstance(lim, dict) or set(lim) != set(JSON_LIMIT_FIELDS):
             errors.append("%s: limits must name exactly %s" % (rel, ", ".join(JSON_LIMIT_FIELDS)))
         elif any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= MAX_SAFE_INT for v in lim.values()):

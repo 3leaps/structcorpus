@@ -300,6 +300,14 @@ class TestJsonCaseChecks(JsonRepo):
             self.save_case(rec)
             self.assertRejected(needle)
 
+    def test_digest_must_be_exactly_64_hex_digits(self):
+        rec = self.case("json.limit.members-over-two")
+        out = rec["expectations"]["canonical"][0]["output"]
+        del out["text"]
+        out["sha256"] += "\n"
+        self.save_case(rec)
+        self.assertRejected("output sha256 must be 64 lowercase hex digits")
+
     def test_list_reports_canonical_profiles(self):
         rows = {r["name"]: r for r in corpus.list_entries(self.root, "smoke")}
         self.assertEqual(
@@ -346,6 +354,12 @@ class TestJsonProfileChecks(JsonRepo):
         doc["limits"]["max_depth"] = 2**53
         self.save_profile(doc)
         self.assertRejected("canonprims-jcs.r1.json: integer outside the interoperable range")
+
+    def test_null_limits_are_rejected(self):
+        doc = self.profile("ijson-jcs")
+        doc["limits"] = None
+        self.save_profile(doc)
+        self.assertRejected("limits must name exactly max_bytes, max_depth, max_object_members, max_string_bytes")
 
     def test_zero_limit_is_admissible(self):
         doc = self.profile("canonprims-jcs-depth0")
