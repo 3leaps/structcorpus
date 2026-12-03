@@ -1,0 +1,33 @@
+{
+  "schema_version": "json-profile/v1",
+  "id": "ijson-jcs",
+  "revision": 1,
+  "dialect": "json-rfc8259",
+  "policy": {
+    "byte_order_mark": "ignore",
+    "duplicate_names": "refuse",
+    "unpaired_surrogates": "refuse",
+    "noncharacters": "refuse",
+    "integer_precision": "unspecified",
+    "number_magnitude": "unspecified",
+    "detection_order": "unspecified"
+  },
+  "cites": [
+    {
+      "title": "The JavaScript Object Notation (JSON) Data Interchange Format (RFC 8259)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8259",
+      "revision": "RFC 8259 (December 2017)"
+    },
+    {
+      "title": "The I-JSON Message Format (RFC 7493)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7493",
+      "revision": "RFC 7493 (March 2015)"
+    },
+    {
+      "title": "JSON Canonicalization Scheme (JCS) (RFC 8785)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8785",
+      "revision": "RFC 8785 (June 2020)"
+    }
+  ],
+  "description": "RFC-only canonical output: RFC 8785 serialization of a JSON text (RFC 8259) that meets I-JSON (RFC 7493). Duplicate member names, escaped surrogates that do not form a high-then-low pair, and noncharacters are refused (RFC 7493 sections 2.1 and 2.3). The RFCs leave a leading byte-order mark, integer precision, number magnitude, and the choice among several defects open, so no case under this profile expects an outcome that depends on them. No limits. This file carries no cases."
+}

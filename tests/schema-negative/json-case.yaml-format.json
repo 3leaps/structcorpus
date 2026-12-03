@@ -1,0 +1,72 @@
+{
+  "category": "limit",
+  "classifiers": {
+    "access-tier": "public",
+    "sensitivity": "0-public"
+  },
+  "dialect": "json-rfc8259",
+  "execution": {
+    "hazards": [],
+    "tier": "smoke"
+  },
+  "expectations": {
+    "canonical": [
+      {
+        "output": {
+          "bytes": 19,
+          "sha256": "e6a3385fb77c287a712e7f406a451727f0625041823ecf23bea7ef39b2e39805",
+          "text": "{\"a\":1,\"b\":2,\"c\":3}"
+        },
+        "profile": "canonprims-jcs",
+        "profile_revision": 1
+      },
+      {
+        "error": {
+          "kind": "too_large",
+          "limit": "max_object_members",
+          "phase": "limit"
+        },
+        "profile": "canonprims-jcs-members2",
+        "profile_revision": 1
+      },
+      {
+        "output": {
+          "bytes": 19,
+          "sha256": "e6a3385fb77c287a712e7f406a451727f0625041823ecf23bea7ef39b2e39805",
+          "text": "{\"a\":1,\"b\":2,\"c\":3}"
+        },
+        "profile": "ijson-jcs",
+        "profile_revision": 1
+      }
+    ],
+    "syntax": {
+      "status": "valid"
+    }
+  },
+  "format": "yaml",
+  "id": "json.limit.members-over-two",
+  "input": {
+    "bytes": 19,
+    "path": "fixtures/json/members-over-two.json",
+    "sha256": "e6a3385fb77c287a712e7f406a451727f0625041823ecf23bea7ef39b2e39805"
+  },
+  "provenance": {
+    "license": "MIT OR Apache-2.0",
+    "method": "Hand-authored for structcorpus from RFC 8259, RFC 7493, RFC 8785 and the canonprims jcs/rfc8785 scheme at v0.1.5.",
+    "origin": "synthetic"
+  },
+  "relations": {
+    "family": "member-count",
+    "spec_refs": [
+      "https://www.rfc-editor.org/rfc/rfc8785",
+      "https://github.com/3leaps/canonprims/blob/v0.1.5/docs/spec/jcs-rfc8785.md"
+    ]
+  },
+  "review": {
+    "author": "devlead",
+    "rationale": "Three members, already in canonical order. Under max_object_members 2 the scheme refuses the third member before reading its name (Order of detection, Object members, step 2); with the default limits, and with no limits, the input is its own canonical output.",
+    "status": "provisional"
+  },
+  "revision": 1,
+  "schema_version": "json-case/v1"
+}

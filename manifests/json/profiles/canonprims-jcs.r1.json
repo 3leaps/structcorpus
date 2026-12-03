@@ -1,0 +1,44 @@
+{
+  "schema_version": "json-profile/v1",
+  "id": "canonprims-jcs",
+  "revision": 1,
+  "dialect": "json-rfc8259",
+  "policy": {
+    "byte_order_mark": "refuse",
+    "duplicate_names": "refuse",
+    "unpaired_surrogates": "refuse",
+    "noncharacters": "refuse",
+    "integer_precision": "refuse",
+    "number_magnitude": "refuse",
+    "detection_order": "cited"
+  },
+  "limits": {
+    "max_bytes": 16777216,
+    "max_depth": 128,
+    "max_object_members": 1048576,
+    "max_string_bytes": 16777216
+  },
+  "cites": [
+    {
+      "title": "The JavaScript Object Notation (JSON) Data Interchange Format (RFC 8259)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8259",
+      "revision": "RFC 8259 (December 2017)"
+    },
+    {
+      "title": "The I-JSON Message Format (RFC 7493)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7493",
+      "revision": "RFC 7493 (March 2015)"
+    },
+    {
+      "title": "JSON Canonicalization Scheme (JCS) (RFC 8785)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8785",
+      "revision": "RFC 8785 (June 2020)"
+    },
+    {
+      "title": "canonprims scheme jcs/rfc8785",
+      "url": "https://github.com/3leaps/canonprims/blob/v0.1.5/docs/spec/jcs-rfc8785.md",
+      "revision": "v0.1.5 (signed tag v0.1.5, commit 96cd3c90cacaa7c3a0a5cff6c23974c08bdb3498, blob ff4b66041e63f19195bb15bb2bf164801d7892e8, sha256 d581fff93a54cddbf0631a2c0ca0b31db568899cafc84b4a5208a1c787b86918)"
+    }
+  ],
+  "description": "canonprims scheme jcs/rfc8785 at v0.1.5: RFC 8785 output for I-JSON input, with every interoperability choice refused as the scheme defines (byte-order mark, duplicate names, unpaired surrogates, noncharacters, integers that are not binary64 values, numbers that round to infinity) and the scheme's order of detection. Limits: input bytes, nesting depth (outermost container 1, top-level scalar 0), members per object, and decoded UTF-8 bytes per string; 0 is admissible and allows none. The scheme's default limits. This file carries no cases."
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": "json-recipe/v1",
+  "id": "json-depth-boundaries",
+  "revision": 1,
+  "format": "json",
+  "dialect": "json-rfc8259",
+  "generator": "generators/json/depth_boundaries.py",
+  "profile": "canonprims-jcs",
+  "profile_revision": 1,
+  "classifiers": {
+    "sensitivity": "0-public",
+    "access-tier": "public"
+  },
+  "provenance": {
+    "origin": "synthetic",
+    "license": "MIT OR Apache-2.0",
+    "method": "Generated for structcorpus from the canonprims jcs/rfc8785 scheme at v0.1.5 (Limits; Order of detection, Containers) and RFC 8785 section 3.2."
+  },
+  "parameters": {
+    "limit_max_depth": 128
+  },
+  "execution": {
+    "tier": "smoke",
+    "max_cases": 6,
+    "max_output_bytes": 1048576
+  },
+  "expected": {
+    "cases": 6,
+    "input_bytes": 3060,
+    "digest": "sha256:7729d2f37ed4cfc6d70d4a797f5b4bc0173d832cae3f14d9b42897cec7e61f0d"
+  },
+  "review": {
+    "status": "provisional",
+    "author": "devlead",
+    "rationale": "Nested arrays and nested objects at depths 127, 128 and 129 under max_depth 128 (outermost container depth 1). The scheme refuses opening a container that would exceed max_depth with too_deep, so 129 is refused and 127 and 128 are output unchanged: the inputs carry no whitespace and one-character member names, so they are already RFC 8785 serializations. All six are JSON texts."
+  }
+}

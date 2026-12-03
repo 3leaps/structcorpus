@@ -14,6 +14,25 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 
 import corpus  # noqa: E402
 
+
+def yaml_only(root):
+    """Reduce a scratch copy to the YAML registry: these mechanism tests predate a second
+    format and use json as their example of an unregistered one. JSON itself is covered on
+    the full tree in test_json.py."""
+    for tree in ("manifests/json", "fixtures/json", "recipes/json", "generators/json"):
+        shutil.rmtree(os.path.join(root, *tree.split("/")), ignore_errors=True)
+    reg_path = os.path.join(root, *corpus.FORMATS_REL.split("/"))
+    with open(reg_path) as fh:
+        doc = json.load(fh)
+    doc["formats"].pop("json", None)
+    with open(reg_path, "w") as fh:
+        fh.write(json.dumps(doc, indent=2) + "\n")
+    shutil.copyfile(
+        os.path.join(root, *"manifests/yaml/cases.jsonl".split("/")),
+        os.path.join(root, *corpus.AGGREGATE_REL.split("/")),
+    )
+
+
 GEN = """
 def generate(parameters):
     n = parameters["n"]
@@ -33,6 +52,7 @@ class RecipeRepo(unittest.TestCase):
         os.makedirs(self.outdir)
         for sub in ("manifests", "fixtures"):
             shutil.copytree(os.path.join(REPO, sub), os.path.join(self.root, sub))
+        yaml_only(self.root)
         os.makedirs(os.path.join(self.root, "generators", "yaml"))
         os.makedirs(os.path.join(self.root, "recipes", "yaml"))
         with open(os.path.join(self.root, "generators", "yaml", "tiny.py"), "w") as fh:

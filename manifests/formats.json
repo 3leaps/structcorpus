@@ -1,6 +1,16 @@
 {
   "schema_version": "formats/v1",
   "formats": {
+    "json": {
+      "status": "active",
+      "dialects": ["json-rfc8259"],
+      "generated_input_extension": ".json",
+      "cases": "manifests/json/cases.jsonl",
+      "profiles": "manifests/json/profiles",
+      "fixtures": "fixtures/json",
+      "recipes": "recipes/json",
+      "generators": "generators/json"
+    },
     "yaml": {
       "status": "active",
       "dialects": ["yaml-1.2.2"],

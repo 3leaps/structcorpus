@@ -506,6 +506,14 @@ SUPPORTED = {
     "recipe": "recipe/v1",
     "hydrated": "hydrated/v1",
     "formats": "formats/v1",
+    "json-case": "json-case/v1",
+    "json-profile": "json-profile/v1",
+    "json-recipe": "json-recipe/v1",
+}
+# The record kinds each format's cases, profiles and recipes use (DDR-0016 gives JSON its own).
+FORMAT_RECORDS = {
+    "yaml": {"case": "case", "profile": "profile", "recipe": "recipe"},
+    "json": {"case": "json-case", "profile": "json-profile", "recipe": "json-recipe"},
 }
 TIER_CAPS = {"smoke": 16 * 1024 * 1024, "conformance": 128 * 1024 * 1024, "stress": 256 * 1024 * 1024}
 TIER_ORDER = ("smoke", "conformance", "stress")
@@ -547,6 +555,40 @@ TYPED_TARGETS = {
     "string",
     "option-bool",
 }
+
+# JSON expectations (DDR-0016): error phases, the closed kind list with each kind's phase,
+# the four limits, and the policy choice that governs each value or structure kind.
+JSON_ERROR_PHASES = {"input", "syntax", "value", "structure", "limit"}
+JSON_KINDS = {
+    "invalid_utf8": "input",
+    "invalid_json": "syntax",
+    "lone_surrogate": "value",
+    "noncharacter": "value",
+    "integer_outside_binary64": "value",
+    "non_finite_number": "value",
+    "duplicate_member": "structure",
+    "too_deep": "limit",
+    "too_large": "limit",
+}
+JSON_KIND_LIMITS = {"too_deep": ("max_depth",), "too_large": ("max_bytes", "max_object_members", "max_string_bytes")}
+JSON_LIMIT_FIELDS = ("max_bytes", "max_depth", "max_object_members", "max_string_bytes")
+JSON_POLICY_CHOICES = (
+    "byte_order_mark",
+    "duplicate_names",
+    "unpaired_surrogates",
+    "noncharacters",
+    "integer_precision",
+    "number_magnitude",
+)
+JSON_KIND_POLICY = {
+    "duplicate_member": "duplicate_names",
+    "lone_surrogate": "unpaired_surrogates",
+    "noncharacter": "noncharacters",
+    "integer_outside_binary64": "integer_precision",
+    "non_finite_number": "number_magnitude",
+}
+JSON_MAX_INLINE_TEXT = 4096
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _read_json(root, rel, errors):
@@ -616,6 +658,11 @@ FORMAT_MEMBERS = ("status", "dialects", "generated_input_extension") + tuple(INV
 # inventories the format must declare, and the suffix of its hydrated generated inputs.
 # A registry entry for any other format is refused, even when it says active.
 IMPLEMENTED_FORMATS = {
+    "json": {
+        "dialects": ("json-rfc8259",),
+        "inventories": ("cases", "profiles", "fixtures", "recipes", "generators"),
+        "generated_input_extension": ".json",
+    },
     "yaml": {
         "dialects": ("yaml-1.2.2",),
         "inventories": tuple(INVENTORY_PATHS),
@@ -864,17 +911,18 @@ def generated_input_rel(formats, rec):
     return "/".join(("inputs", rec["format"], prefix, local + formats[rec["format"]]["generated_input_extension"]))
 
 
-def check_case(root, rec, profiles, spans, errors, where):
+def _check_envelope(root, rec, kind, errors, where):
+    """The record envelope every format shares (DDR-0003, DDR-0016). False when checking must stop."""
     if not isinstance(rec, dict):
         errors.append("%s: case is not an object" % where)
-        return
-    if rec.get("schema_version") != SUPPORTED["case"]:
+        return False
+    if rec.get("schema_version") != SUPPORTED[kind]:
         errors.append("%s: unsupported schema_version %r" % (where, rec.get("schema_version")))
-        return
+        return False
     missing = [k for k in CASE_REQUIRED if k not in rec]
     if missing:
         errors.append("%s: missing %s" % (where, ", ".join(missing)))
-        return
+        return False
     cls = rec["classifiers"] if isinstance(rec["classifiers"], dict) else {}
     if cls.get("sensitivity") != "0-public" or cls.get("access-tier") != "public":
         errors.append("%s: classifiers must be exactly sensitivity=0-public, access-tier=public (SecDR-0001)" % where)
@@ -898,6 +946,21 @@ def check_case(root, rec, profiles, spans, errors, where):
             else:
                 if hashlib.sha256(data).hexdigest() != inp.get("sha256") or len(data) != inp.get("bytes"):
                     errors.append("%s: input %s does not match recorded sha256/bytes" % (where, rel))
+    return True
+
+
+def _check_review(rec, errors, where):
+    review = rec["review"] if isinstance(rec["review"], dict) else {}
+    if review.get("status") == "reviewed" and (
+        not review.get("reviewer") or review.get("reviewer") == review.get("author")
+    ):
+        errors.append("%s: a reviewed case needs a reviewer distinct from its author" % where)
+
+
+def check_case(root, rec, profiles, spans, errors, where):
+    if not _check_envelope(root, rec, "case", errors, where):
+        return
+    inp = rec["input"] if isinstance(rec["input"], dict) else {}
     exp = rec["expectations"] if isinstance(rec["expectations"], dict) else {}
     if not exp:
         errors.append("%s: no expectations" % where)
@@ -980,11 +1043,160 @@ def check_case(root, rec, profiles, spans, errors, where):
     nodes = exp.get("node_locations")
     if nodes is not None:
         check_node_locations(nodes, exp.get("value", []), inp.get("bytes", 0), spans, errors, where)
-    review = rec["review"] if isinstance(rec["review"], dict) else {}
-    if review.get("status") == "reviewed" and (
-        not review.get("reviewer") or review.get("reviewer") == review.get("author")
+    _check_review(rec, errors, where)
+
+
+def check_json_canonical(entry, profile, errors, where):
+    """One canonical-output expectation against its profile (DDR-0016 decisions 3 to 5)."""
+    if not isinstance(entry, dict):
+        errors.append("%s: a canonical entry must be an object" % where)
+        return
+    unknown = sorted(set(entry) - {"profile", "profile_revision", "output", "error"})
+    if unknown:
+        errors.append("%s: canonical entry has unknown member(s) %s" % (where, ", ".join(unknown)))
+    if profile is None:
+        errors.append("%s: unknown profile %s r%s" % (where, entry.get("profile"), entry.get("profile_revision")))
+    if ("output" in entry) == ("error" in entry):
+        errors.append("%s: a canonical entry needs exactly one of output or error" % where)
+        return
+    if "output" in entry:
+        out = entry["output"] if isinstance(entry["output"], dict) else {}
+        if set(out) - {"sha256", "bytes", "text"} or not {"sha256", "bytes"} <= set(out):
+            errors.append("%s: output needs sha256 and bytes, and may add text" % where)
+            return
+        size = out["bytes"]
+        if not isinstance(out["sha256"], str) or not SHA256_RE.fullmatch(out["sha256"]):
+            errors.append("%s: output sha256 must be 64 lowercase hex digits" % where)
+        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+            errors.append("%s: output bytes must be a non-negative integer" % where)
+        elif "text" in out:
+            text = out["text"]
+            try:
+                data = text.encode("utf-8") if isinstance(text, str) else None
+            except UnicodeEncodeError:
+                data = None
+            if data is None:
+                errors.append("%s: output text must be a string of Unicode scalar values" % where)
+            elif size > JSON_MAX_INLINE_TEXT:
+                errors.append("%s: inline text is only for outputs of at most %d bytes" % (where, JSON_MAX_INLINE_TEXT))
+            elif len(data) != size or hashlib.sha256(data).hexdigest() != out["sha256"]:
+                errors.append("%s: output text does not encode to the recorded sha256/bytes" % where)
+        return
+    err = entry["error"]
+    if not isinstance(err, dict):
+        errors.append("%s: error must be an object" % where)
+        return
+    if set(err) - {"phase", "kind", "limit"}:
+        errors.append("%s: error has unknown member(s)" % where)
+    kind, phase = err.get("kind"), err.get("phase")
+    if not all(isinstance(v, str) for v in (kind, phase)) or not isinstance(err.get("limit", ""), str):
+        errors.append("%s: error phase, kind, and limit must be strings" % where)
+        return
+    if kind not in JSON_KINDS:
+        errors.append("%s: unknown error kind %r" % (where, kind))
+        return
+    if phase not in JSON_ERROR_PHASES or JSON_KINDS[kind] != phase:
+        errors.append("%s: kind %s belongs to phase %s, not %r" % (where, kind, JSON_KINDS[kind], phase))
+    if kind in JSON_KIND_LIMITS:
+        if err.get("limit") not in JSON_KIND_LIMITS[kind]:
+            errors.append("%s: %s must name one of %s" % (where, kind, ", ".join(JSON_KIND_LIMITS[kind])))
+        elif profile is not None and not isinstance(profile.get("limits"), dict):
+            errors.append("%s: %s needs a profile that declares limits" % (where, kind))
+    elif "limit" in err:
+        errors.append("%s: only limit errors name a limit" % where)
+    choice = JSON_KIND_POLICY.get(kind)
+    policy = profile.get("policy") if isinstance(profile, dict) else None
+    if choice and profile is not None and (not isinstance(policy, dict) or policy.get(choice) != "refuse"):
+        errors.append(
+            "%s: %s is not expected under %s r%s, whose %s policy is not refuse"
+            % (where, kind, profile.get("id"), profile.get("revision"), choice)
+        )
+
+
+def check_json_case(root, rec, profiles, errors, where):
+    """A json-case/v1 record (DDR-0016): the shared envelope, then syntax and canonical layers."""
+    if not _check_envelope(root, rec, "json-case", errors, where):
+        return
+    exp = rec["expectations"] if isinstance(rec["expectations"], dict) else {}
+    unknown = sorted(set(exp) - {"syntax", "canonical"})
+    if unknown:
+        errors.append("%s: unknown expectation layer(s) %s" % (where, ", ".join(unknown)))
+    if not set(exp) & {"syntax", "canonical"}:
+        errors.append("%s: no expectations" % where)
+    status = None
+    if "syntax" in exp:
+        syntax = exp["syntax"]
+        if not isinstance(syntax, dict):
+            errors.append("%s: syntax must be an object" % where)
+            syntax = {}
+        status = syntax.get("status")
+        if status == "valid":
+            if set(syntax) != {"status"}:
+                errors.append("%s: valid syntax carries no phase" % where)
+        elif status == "invalid":
+            if set(syntax) != {"status", "phase"} or syntax.get("phase") not in ("input", "syntax"):
+                errors.append("%s: invalid syntax needs phase input or syntax" % where)
+        else:
+            errors.append("%s: syntax.status must be valid or invalid" % where)
+    if "canonical" in exp:
+        canonical = exp["canonical"]
+        if not isinstance(canonical, list) or not canonical:
+            errors.append("%s: canonical must be a non-empty list" % where)
+            canonical = []
+        seen = set()
+        for i, entry in enumerate(canonical):
+            here = "%s canonical[%d]" % (where, i)
+            if not isinstance(entry, dict):
+                errors.append("%s: a canonical entry must be an object" % here)
+                continue
+            pid, rev = entry.get("profile"), entry.get("profile_revision")
+            if not isinstance(pid, str) or not isinstance(rev, int) or isinstance(rev, bool):
+                errors.append("%s: profile must be a string and profile_revision an integer" % here)
+                continue
+            if (pid, rev) in seen:
+                errors.append("%s: profile %s r%d is listed twice" % (here, pid, rev))
+            seen.add((pid, rev))
+            check_json_canonical(entry, profiles.get((pid, rev)), errors, here)
+            if status == "invalid" and isinstance(entry, dict) and "output" in entry:
+                errors.append("%s: a syntax-invalid input has no canonical output" % here)
+    _check_review(rec, errors, where)
+
+
+def check_json_profile(rel, prof, entry, errors):
+    """A json-profile/v1 record: policy choices, limits, and immutable citations (DDR-0016 decision 5)."""
+    known = {"schema_version", "id", "revision", "dialect", "policy", "cites", "description", "limits"}
+    if set(prof) - known:
+        errors.append("%s: unknown member(s) %s" % (rel, ", ".join(sorted(set(prof) - known))))
+    if prof.get("dialect") not in entry["dialects"]:
+        errors.append("%s: dialect %r is not declared for json" % (rel, prof.get("dialect")))
+    policy = prof.get("policy")
+    expected = set(JSON_POLICY_CHOICES) | {"detection_order"}
+    if not isinstance(policy, dict) or set(policy) != expected:
+        errors.append("%s: policy must state exactly %s" % (rel, ", ".join(sorted(expected))))
+    else:
+        bad = [k for k in JSON_POLICY_CHOICES if policy[k] not in ("refuse", "unspecified")]
+        if bad or policy["detection_order"] not in ("cited", "unspecified"):
+            errors.append("%s: policy choices are refuse or unspecified; detection_order is cited or unspecified" % rel)
+    if "limits" in prof:
+        lim = prof["limits"]
+        if not isinstance(lim, dict) or set(lim) != set(JSON_LIMIT_FIELDS):
+            errors.append("%s: limits must name exactly %s" % (rel, ", ".join(JSON_LIMIT_FIELDS)))
+        elif any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= MAX_SAFE_INT for v in lim.values()):
+            errors.append("%s: every limit is an integer from 0 to 2^53 - 1" % rel)
+    cites = prof.get("cites")
+    if (
+        not isinstance(cites, list)
+        or not cites
+        or not all(
+            isinstance(c, dict)
+            and isinstance(c.get("url"), str)
+            and c["url"].startswith("https://")
+            and isinstance(c.get("revision"), str)
+            and c["revision"]
+            for c in cites
+        )
     ):
-        errors.append("%s: a reviewed case needs a reviewer distinct from its author" % where)
+        errors.append("%s: cites must list specifications by https URL and immutable revision" % rel)
 
 
 def check_limit_error(err, profile, errors, where):
@@ -1094,11 +1306,17 @@ def check_profile_limits(rel, prof, errors):
             errors.append("%s: %s must be <= max_owned_bytes" % (rel, k))
 
 
+def _profiles_format(entry):
+    """The format a registry entry's profiles belong to: DDR-0014 fixes the path as manifests/<format>/profiles."""
+    return entry["profiles"].split("/")[1]
+
+
 def load_profiles(root, entry, errors):
     """A format's profile registry; empty when the format declares none."""
     if "profiles" not in entry:
         return {}
-    return _load_registry(root, entry["profiles"], "profile", errors)
+    kind = FORMAT_RECORDS.get(_profiles_format(entry), FORMAT_RECORDS["yaml"])["profile"]
+    return _load_registry(root, entry["profiles"], kind, errors)
 
 
 def check_manifests(root):
@@ -1112,6 +1330,9 @@ def check_manifests(root):
         profiles = load_profiles(root, entry, errors)
         for (pid, rev), prof in sorted(profiles.items()):
             rel = "%s/%s.r%d.json" % (entry["profiles"], pid, rev)
+            if fmt == "json":
+                check_json_profile(rel, prof, entry, errors)
+                continue
             check_profile_limits(rel, prof, errors)
             if prof.get("dialect") not in entry["dialects"]:
                 errors.append("%s: dialect %r is not declared for %s" % (rel, prof.get("dialect"), fmt))
@@ -1135,7 +1356,10 @@ def check_manifests(root):
                 )
             elif isinstance(rec, dict) and rec.get("dialect") not in entry["dialects"]:
                 errors.append("%s (%s): dialect %r is not declared for %s" % (where, cid, rec.get("dialect"), fmt))
-            check_case(root, rec, profiles, spans, errors, "%s (%s)" % (where, cid))
+            if fmt == "json":
+                check_json_case(root, rec, profiles, errors, "%s (%s)" % (where, cid))
+            else:
+                check_case(root, rec, profiles, spans, errors, "%s (%s)" % (where, cid))
             if isinstance(rec, dict) and isinstance(rec.get("input"), dict) and "path" in rec["input"]:
                 referenced.add(rec["input"]["path"])
         if "fixtures" in entry:
@@ -1189,7 +1413,7 @@ def load_recipes(root, errors, formats=None):
             doc = _read_json(root, rel, errors)
             if doc is None:
                 continue
-            if doc.get("schema_version") != SUPPORTED["recipe"]:
+            if doc.get("schema_version") != SUPPORTED[FORMAT_RECORDS[fmt]["recipe"]]:
                 errors.append("%s: unsupported schema_version %r" % (rel, doc.get("schema_version")))
                 continue
             if doc.get("format") != fmt:
@@ -1290,22 +1514,30 @@ def _recipe_cases(root, rel, doc):
         raise HydrateError("%s: format %r is not registered and active" % (rel, doc.get("format")))
     gen = _load_generator(root, doc["generator"])
     profile = load_profiles(root, formats[doc["format"]], []).get((doc["profile"], doc["profile_revision"]))
+    is_json = doc["format"] == "json"
+    fields = JSON_LIMIT_FIELDS if is_json else LIMIT_FIELDS
     for name, value in sorted(doc["parameters"].items()):
         # A generator may receive a profile limit as limit_<field>; it must be the profile's value.
         if name.startswith("limit_"):
             field = name[len("limit_") :]
             limits = (profile or {}).get("limits") or {}
-            if field not in LIMIT_FIELDS or limits.get(field) != value:
+            if field not in fields or limits.get(field) != value:
                 raise HydrateError("%s: parameter %s=%r does not match the profile's %s" % (rel, name, value, field))
     cap_cases = doc["execution"]["max_cases"]
     cap_bytes = doc["execution"]["max_output_bytes"]
     total = 0
     seen = set()
     for count, row in enumerate(gen.generate(doc["parameters"]), 1):
-        # (local_id, category, text, value, typed[, events]). value None means no value layer;
-        # events, when given, is a format-level expectation (DDR-0002) bound to no profile.
-        local_id, category, text, expectation, typed = row[:5]
-        events = row[5] if len(row) > 5 else None
+        if is_json:
+            # (local_id, category, input, syntax, canonical) (DDR-0016 decision 7).
+            local_id, category, text, syntax, canonical = row
+            expectation = typed = events = None
+        else:
+            # (local_id, category, text, value, typed[, events]). value None means no value layer;
+            # events, when given, is a format-level expectation (DDR-0002) bound to no profile.
+            local_id, category, text, expectation, typed = row[:5]
+            events = row[5] if len(row) > 5 else None
+            syntax = canonical = None
         if count > cap_cases:
             raise HydrateError("%s: generator exceeded max_cases %d" % (rel, cap_cases))
         if not isinstance(local_id, str) or not COMPONENT_RE.match(local_id) or local_id in seen:
@@ -1315,6 +1547,12 @@ def _recipe_cases(root, rel, doc):
         cid = "%s.%s" % (doc["id"], local_id)
         bind = {"profile": doc["profile"], "profile_revision": doc["profile_revision"]}
         expectations = {}
+        if syntax is not None:
+            expectations["syntax"] = dict(syntax)
+        if canonical is not None:
+            if "output" in canonical and "text" in canonical["output"]:
+                raise HydrateError("%s: generated outputs record no inline text (%s)" % (rel, local_id))
+            expectations["canonical"] = [dict(canonical, **bind)]
         if events is not None:
             expectations["events"] = dict(events, notation="yaml-test-suite")
         if expectation is not None:
@@ -1328,8 +1566,27 @@ def _recipe_cases(root, rel, doc):
                 raise HydrateError("%s: %s" % (rel, "; ".join(problems)))
         if typed:
             expectations["typed"] = [dict(entry, **bind) for entry in typed]
+        if is_json:
+            problems = []
+            probe = {
+                "schema_version": SUPPORTED["json-case"],
+                "id": cid,
+                "revision": doc["revision"],
+                "format": "json",
+                "dialect": doc["dialect"],
+                "category": category,
+                "classifiers": doc["classifiers"],
+                "provenance": doc["provenance"],
+                "input": {"recipe": rel, "sha256": "0" * 64, "bytes": len(data)},
+                "expectations": expectations,
+                "execution": {},
+                "review": doc["review"],
+            }
+            check_json_case(root, probe, {(doc["profile"], doc["profile_revision"]): profile}, problems, cid)
+            if problems:
+                raise HydrateError("%s: %s" % (rel, "; ".join(problems)))
         record = {
-            "schema_version": SUPPORTED["case"],
+            "schema_version": SUPPORTED[FORMAT_RECORDS[doc["format"]]["case"]],
             "id": cid,
             "revision": doc["revision"],
             "format": doc["format"],
@@ -1595,7 +1852,10 @@ def list_entries(root, tier, show_budgets=False):
                 "tier": ex["tier"],
                 "profile": ",".join(
                     sorted(
-                        {"%s r%d" % (v["profile"], v["profile_revision"]) for v in rec["expectations"].get("value", [])}
+                        {
+                            "%s r%d" % (v["profile"], v["profile_revision"])
+                            for v in rec["expectations"].get("value", []) + rec["expectations"].get("canonical", [])
+                        }
                     )
                 )
                 or "-",
