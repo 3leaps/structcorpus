@@ -40,5 +40,6 @@ Release stages are defined in
 | JSON format (DDR-0016): `json-case`, `json-profile`, and `json-recipe` records; syntax and canonical-output layers; profiles `ijson-jcs` r1, `canonprims-jcs` r1, and seven small-limit variants | Implemented |
 | JSON example cases: one per expectation layer and refusal phase (9 cases) and nesting-depth boundaries at `max_depth` 128 (6 generated cases), all `provisional` | Implemented, provisional |
 | JSON conformance cases: input encoding and grammar refusals, including detection-order cases bound to `canonprims-jcs` (56 cases) | Implemented, provisional |
-| JSON conformance cases (I-JSON value and structure refusals, RFC 8785 output, limits), boundary and scale recipes | Planned |
+| JSON conformance cases: I-JSON value and structure refusals (unpaired surrogates, noncharacters, integers outside binary64, numbers that round to infinity, duplicate names), including detection-order cases bound to `canonprims-jcs` (40 cases) | Implemented, provisional |
+| JSON conformance cases (RFC 8785 output, limits), boundary and scale recipes | Planned |
 | XML | Reserved |

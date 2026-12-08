@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- 40 JSON cases for I-JSON value and structure refusals: unpaired surrogates, noncharacters, integers outside binary64, numbers that round to infinity, and duplicate names. Each has its `syntax` layer and `canonical` refusals under `canonprims-jcs` and, where the RFCs alone fix the outcome, `ijson-jcs`. Integer precision cases and cases with more than one defect are bound to `canonprims-jcs` only.
 - 56 JSON cases for malformed UTF-8 input and for grammar errors in whitespace, literals, numbers, strings, arrays and objects, each with its `syntax` layer and `canonical` refusals under `canonprims-jcs` and, where the RFCs alone fix the outcome, `ijson-jcs`. Cases with more than one defect cite the scheme's order of detection and are bound to `canonprims-jcs` profiles only.
 - `make release-prepare-tag-message` drafts a new tag message from the release's dated `CHANGELOG.md` section, copied as written after the changelog passes its release guard. The draft carries a review-marker line that tagging refuses until it is deleted.
 - The tag-ruleset inspection script used by the tag targets refuses a generic `RELEASE_TAG` and requires its tag argument to equal `STRUCTCORPUS_RELEASE_TAG`, like the other release scripts.
