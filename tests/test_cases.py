@@ -124,7 +124,7 @@ class TestShippedCases(CaseRepo):
         layers = set()
         for c in self.cases:
             layers.update(c["expectations"])
-        self.assertEqual(layers, {"events", "value", "typed", "locations", "node_locations"})
+        self.assertEqual(layers, {"canonical", "events", "value", "typed", "locations", "node_locations"})
 
 
 class TestEventNotation(CaseRepo):
@@ -158,8 +158,8 @@ class TestEventNotation(CaseRepo):
         # so the number of flow-marked start events must equal the number of openers.
         checked = 0
         for c in self.cases:
-            ev = c["expectations"]["events"]
-            if ev["status"] != "valid":
+            ev = c["expectations"].get("events")
+            if not ev or ev["status"] != "valid":
                 continue
             with open(os.path.join(REPO, *c["input"]["path"].split("/")), "rb") as fh:
                 data = fh.read()
@@ -191,7 +191,7 @@ class TestEventNotation(CaseRepo):
     def test_flow_marker_precedes_properties(self):
         # Upstream order is the style marker, then anchor and tag: "+SEQ [] &a".
         for c in self.cases:
-            for e in c["expectations"]["events"].get("events", []):
+            for e in c["expectations"].get("events", {}).get("events", []):
                 if e.startswith(("+SEQ ", "+MAP ")):
                     rest = e[5:]
                     if "[]" in rest or "{}" in rest:

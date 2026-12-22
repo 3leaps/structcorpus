@@ -96,6 +96,9 @@ class LayoutRepo(unittest.TestCase):
     def cases(self, rel=SHARD):
         return [json.loads(line) for line in self.read(rel).splitlines() if line.strip()]
 
+    def aggregate_line_count(self):
+        return len(self.read(corpus.AGGREGATE_REL).splitlines())
+
     def save_cases(self, cases, rel=SHARD, aggregate=True):
         self.write(rel, "".join(json.dumps(c, ensure_ascii=True) + "\n" for c in cases))
         if aggregate:
@@ -175,13 +178,19 @@ class TestShippedLayout(LayoutRepo):
 
 class TestAggregate(LayoutRepo):
     def test_stale_aggregate_extra_record(self):
+        original = self.aggregate_line_count()
         self.write(corpus.AGGREGATE_REL, self.read(corpus.AGGREGATE_REL) + self.read(SHARD).splitlines(True)[0])
-        self.assertRejected("manifests/cases.jsonl: stale aggregate: 104 lines, the format shards give 103")
+        self.assertRejected(
+            "manifests/cases.jsonl: stale aggregate: %d lines, the format shards give %d" % (original + 1, original)
+        )
 
     def test_stale_aggregate_missing_record(self):
         cases = self.cases()
+        original = self.aggregate_line_count()
         self.save_cases(cases[:-1], aggregate=False)
-        self.assertRejected("manifests/cases.jsonl: stale aggregate: 103 lines, the format shards give 102")
+        self.assertRejected(
+            "manifests/cases.jsonl: stale aggregate: %d lines, the format shards give %d" % (original, original - 1)
+        )
 
     def test_stale_aggregate_changed_record(self):
         cases = self.cases()
@@ -211,10 +220,12 @@ class TestAggregate(LayoutRepo):
 
     def test_duplicate_id_within_shard(self):
         cases = self.cases()
+        duplicate_line = len(cases) + 1
         cases.append(dict(cases[0]))
         self.save_cases(cases)
         self.assertRejected(
-            "manifests/yaml/cases.jsonl:104: duplicate case id %s (also manifests/yaml/cases.jsonl:1)" % cases[0]["id"]
+            "manifests/yaml/cases.jsonl:%d: duplicate case id %s (also manifests/yaml/cases.jsonl:1)"
+            % (duplicate_line, cases[0]["id"])
         )
 
 
@@ -246,7 +257,7 @@ class TestSecondShard(LayoutRepo):
     def test_aggregate_orders_by_sorted_format_id(self):
         with mock.patch.dict(corpus.IMPLEMENTED_FORMATS, {"testfmt": TESTFMT}):
             self.add_testfmt("testfmt.only")
-            self.assertEqual(corpus.write_aggregate(self.root), ([], 104, True))
+            self.assertEqual(corpus.write_aggregate(self.root), ([], len(self.cases()) + 1, True))
             self.assertEqual(
                 self.read(corpus.AGGREGATE_REL), self.read("manifests/testfmt/cases.jsonl") + self.read(SHARD)
             )
@@ -688,9 +699,12 @@ class TestRegistryPaths(LayoutRepo):
     def test_list_succeeds_on_the_shipped_tree(self):
         code, out, _err = self._list()
         self.assertEqual(code, 0)
-        self.assertIn("61366 cases", out)
+        expected_cases = sum(row["cases"] for row in corpus.list_entries(self.root, "conformance"))
+        self.assertIn("%d cases" % expected_cases, out)
 
     def test_list_fails_on_loading_errors(self):
+        bad_line = len(self.cases()) + 1
+
         def bad_version(doc):
             doc["schema_version"] = "formats/v9"
 
@@ -713,8 +727,8 @@ class TestRegistryPaths(LayoutRepo):
 
         cases = {
             "unknown registry version": (registry(bad_version), "unsupported schema_version"),
-            "malformed shard line": (malformed_shard_line, SHARD + ":104"),
-            "non-record shard line": (non_record_shard_line, SHARD + ":104: not a case record"),
+            "malformed shard line": (malformed_shard_line, SHARD + ":%d" % bad_line),
+            "non-record shard line": (non_record_shard_line, SHARD + ":%d: not a case record" % bad_line),
             "missing shard": (missing_shard, SHARD + " is missing"),
         }
         for name, (breakit, needle) in cases.items():

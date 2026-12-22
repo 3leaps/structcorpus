@@ -7,6 +7,13 @@
       "commit": "45db50aecf9b1520f8258938c88f396e96f30831",
       "license": "MIT",
       "use": "Event notation for the events expectation layer. No test data is imported at this revision of structcorpus."
+    },
+    "canondocs": {
+      "url": "https://github.com/3leaps/canondocs",
+      "ref": "v0.2.0",
+      "commit": "8c8e0d0432c3e39fea42c8475a7614f6cc0c67a6",
+      "license": "MIT OR Apache-2.0",
+      "use": "YAML projection vectors from testdata/yaml-jcs-rfc8785-v0. Original notice in docs/notices/canondocs.txt."
     }
   }
 }

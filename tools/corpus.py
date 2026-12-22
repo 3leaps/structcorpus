@@ -994,7 +994,10 @@ def check_case(root, rec, profiles, spans, errors, where):
                 errors.append("%s: invalid input must not list events" % where)
         else:
             errors.append("%s: events.status must be valid or invalid" % where)
+    check_canonical_layer(exp, profiles, errors, where, check_yaml_canonical, events.get("status") if events else None)
     for v in exp.get("value", []):
+        if v.get("profile") in YAML_JCS_PROFILES:
+            errors.append("%s: projection profiles require canonical expectations" % where)
         key = (v.get("profile"), v.get("profile_revision"))
         if key not in profiles:
             errors.append("%s: unknown profile %s r%s" % (where, key[0], key[1]))
@@ -1004,6 +1007,8 @@ def check_case(root, rec, profiles, spans, errors, where):
         if err is not None:
             check_limit_error(err, profiles.get(key), errors, where)
     for t in exp.get("typed", []):
+        if t.get("profile") in YAML_JCS_PROFILES:
+            errors.append("%s: projection profiles require canonical expectations" % where)
         if (t.get("profile"), t.get("profile_revision")) not in profiles:
             errors.append("%s: unknown profile %s r%s" % (where, t.get("profile"), t.get("profile_revision")))
         if t.get("target") not in TYPED_TARGETS:
@@ -1046,6 +1051,131 @@ def check_case(root, rec, profiles, spans, errors, where):
     _check_review(rec, errors, where)
 
 
+def check_canonical_layer(exp, profiles, errors, where, check_entry, status):
+    """Both formats bind canonical bytes or a refusal to a unique profile revision."""
+    if "canonical" in exp:
+        canonical = exp["canonical"]
+        if not isinstance(canonical, list) or not canonical:
+            errors.append("%s: canonical must be a non-empty list" % where)
+            canonical = []
+        seen = set()
+        for i, entry in enumerate(canonical):
+            here = "%s canonical[%d]" % (where, i)
+            if not isinstance(entry, dict):
+                errors.append("%s: a canonical entry must be an object" % here)
+                continue
+            pid, rev = entry.get("profile"), entry.get("profile_revision")
+            if not isinstance(pid, str) or not isinstance(rev, int) or isinstance(rev, bool):
+                errors.append("%s: profile must be a string and profile_revision an integer" % here)
+                continue
+            if (pid, rev) in seen:
+                errors.append("%s: profile %s r%d is listed twice" % (here, pid, rev))
+            seen.add((pid, rev))
+            check_entry(entry, profiles.get((pid, rev)), errors, here)
+            if status == "invalid" and "output" in entry:
+                errors.append("%s: a syntax-invalid input has no canonical output" % here)
+
+
+def check_canonical_output(output, errors, where):
+    out = output if isinstance(output, dict) else {}
+    if set(out) - {"sha256", "bytes", "text"} or not {"sha256", "bytes"} <= set(out):
+        errors.append("%s: output needs sha256 and bytes, and may add text" % where)
+        return
+    size = out["bytes"]
+    if not isinstance(out["sha256"], str) or not SHA256_RE.fullmatch(out["sha256"]):
+        errors.append("%s: output sha256 must be 64 lowercase hex digits" % where)
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        errors.append("%s: output bytes must be a non-negative integer" % where)
+    elif "text" in out:
+        text = out["text"]
+        try:
+            data = text.encode("utf-8") if isinstance(text, str) else None
+        except UnicodeEncodeError:
+            data = None
+        if data is None:
+            errors.append("%s: output text must be a string of Unicode scalar values" % where)
+        elif size > JSON_MAX_INLINE_TEXT:
+            errors.append("%s: inline text is only for outputs of at most %d bytes" % (where, JSON_MAX_INLINE_TEXT))
+        elif len(data) != size or hashlib.sha256(data).hexdigest() != out["sha256"]:
+            errors.append("%s: output text does not encode to the recorded sha256/bytes" % where)
+
+
+YAML_JCS = "jcs-rfc8785-v0"
+YAML_JCS_PROFILES = {YAML_JCS: "reject", YAML_JCS + "-merge-apply": "apply"}
+YAML_JCS_PHASES = {
+    "input": ("invalid_utf8",),
+    "syntax": ("invalid_yaml",),
+    "structure": (
+        "empty_stream",
+        "multi_document_stream",
+        "non_string_key",
+        "duplicate_key",
+        "merge_key_rejected",
+        "invalid_yaml",
+    ),
+    "resolution": ("integer_outside_ijson", "non_finite_number", "unsupported_tag", "noncharacter", "invalid_yaml"),
+    "limit": ("too_deep",),
+}
+
+
+def check_yaml_projection(rel, prof, errors):
+    merge = YAML_JCS_PROFILES.get(prof.get("id"))
+    if not merge:
+        policy = prof.get("policy")
+        if "projection" in prof or (isinstance(policy, dict) and policy.get("integer_range") == "safe-integer"):
+            errors.append("%s: projection settings require a YAML JCS profile" % rel)
+        return
+    policy = dict(
+        duplicate_keys="reject",
+        merge_keys=merge,
+        integer_range="safe-integer",
+        documents="single",
+        unknown_tags="reject",
+    )
+    if (
+        prof.get("projection") != {"scheme": YAML_JCS, "max_depth": 64}
+        or prof.get("revision") != 1
+        or prof.get("policy") != policy
+        or prof.get("scalar_schema") != "core"
+        or "limits" in prof
+    ):
+        errors.append("%s: invalid YAML JCS profile policy or depth" % rel)
+
+
+def check_yaml_canonical(entry, profile, errors, where):
+    """YAML projection refusals are separate from format-level event validity (DDR-0017)."""
+    pid = entry["profile"]
+    if profile is None or pid not in YAML_JCS_PROFILES or entry["profile_revision"] != 1:
+        errors.append("%s: unknown YAML canonical profile %s r%s" % (where, pid, entry["profile_revision"]))
+    if set(entry) - {"profile", "profile_revision", "output", "error"}:
+        errors.append("%s: unknown canonical member" % where)
+    if ("output" in entry) == ("error" in entry):
+        errors.append("%s: a canonical entry needs exactly one of output or error" % where)
+        return
+    if "output" in entry:
+        output = entry["output"]
+        if not isinstance(output, dict) or not output.get("text"):
+            errors.append("%s: YAML canonical output requires inline text" % where)
+            return
+        check_canonical_output(output, errors, where)
+        return
+    err = entry["error"]
+    if not isinstance(err, dict) or not isinstance(err.get("phase"), str):
+        errors.append("%s: expected a YAML projection error with a phase" % where)
+        return
+    phase = err["phase"]
+    kind = err.get("kind")
+    if kind not in YAML_JCS_PHASES.get(phase, ()):
+        errors.append("%s: invalid YAML projection refusal kind or phase" % where)
+    expected = {"kind": kind, "phase": phase}
+    if phase == "limit":
+        expected["limit"] = "max_depth"
+    if err != expected:
+        errors.append("%s: invalid refusal members or limit" % where)
+    if kind == "merge_key_rejected" and YAML_JCS_PROFILES.get(pid) == "apply":
+        errors.append("%s: merge rejection conflicts with the merge-apply profile" % where)
+
+
 def check_json_canonical(entry, profile, errors, where):
     """One canonical-output expectation against its profile (DDR-0016 decisions 3 to 5)."""
     if not isinstance(entry, dict):
@@ -1060,27 +1190,7 @@ def check_json_canonical(entry, profile, errors, where):
         errors.append("%s: a canonical entry needs exactly one of output or error" % where)
         return
     if "output" in entry:
-        out = entry["output"] if isinstance(entry["output"], dict) else {}
-        if set(out) - {"sha256", "bytes", "text"} or not {"sha256", "bytes"} <= set(out):
-            errors.append("%s: output needs sha256 and bytes, and may add text" % where)
-            return
-        size = out["bytes"]
-        if not isinstance(out["sha256"], str) or not SHA256_RE.fullmatch(out["sha256"]):
-            errors.append("%s: output sha256 must be 64 lowercase hex digits" % where)
-        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-            errors.append("%s: output bytes must be a non-negative integer" % where)
-        elif "text" in out:
-            text = out["text"]
-            try:
-                data = text.encode("utf-8") if isinstance(text, str) else None
-            except UnicodeEncodeError:
-                data = None
-            if data is None:
-                errors.append("%s: output text must be a string of Unicode scalar values" % where)
-            elif size > JSON_MAX_INLINE_TEXT:
-                errors.append("%s: inline text is only for outputs of at most %d bytes" % (where, JSON_MAX_INLINE_TEXT))
-            elif len(data) != size or hashlib.sha256(data).hexdigest() != out["sha256"]:
-                errors.append("%s: output text does not encode to the recorded sha256/bytes" % where)
+        check_canonical_output(entry["output"], errors, where)
         return
     err = entry["error"]
     if not isinstance(err, dict):
@@ -1138,27 +1248,7 @@ def check_json_case(root, rec, profiles, errors, where):
                 errors.append("%s: invalid syntax needs phase input or syntax" % where)
         else:
             errors.append("%s: syntax.status must be valid or invalid" % where)
-    if "canonical" in exp:
-        canonical = exp["canonical"]
-        if not isinstance(canonical, list) or not canonical:
-            errors.append("%s: canonical must be a non-empty list" % where)
-            canonical = []
-        seen = set()
-        for i, entry in enumerate(canonical):
-            here = "%s canonical[%d]" % (where, i)
-            if not isinstance(entry, dict):
-                errors.append("%s: a canonical entry must be an object" % here)
-                continue
-            pid, rev = entry.get("profile"), entry.get("profile_revision")
-            if not isinstance(pid, str) or not isinstance(rev, int) or isinstance(rev, bool):
-                errors.append("%s: profile must be a string and profile_revision an integer" % here)
-                continue
-            if (pid, rev) in seen:
-                errors.append("%s: profile %s r%d is listed twice" % (here, pid, rev))
-            seen.add((pid, rev))
-            check_json_canonical(entry, profiles.get((pid, rev)), errors, here)
-            if status == "invalid" and isinstance(entry, dict) and "output" in entry:
-                errors.append("%s: a syntax-invalid input has no canonical output" % here)
+    check_canonical_layer(exp, profiles, errors, where, check_json_canonical, status)
     _check_review(rec, errors, where)
 
 
@@ -1333,6 +1423,7 @@ def check_manifests(root):
             if fmt == "json":
                 check_json_profile(rel, prof, entry, errors)
                 continue
+            check_yaml_projection(rel, prof, errors)
             check_profile_limits(rel, prof, errors)
             if prof.get("dialect") not in entry["dialects"]:
                 errors.append("%s: dialect %r is not declared for %s" % (rel, prof.get("dialect"), fmt))
@@ -1470,6 +1561,8 @@ def check_recipe(root, rel, doc, profiles, errors):
         errors.append("%s: recipes are synthetic with a license (SecDR-0001)" % rel)
     if (doc.get("profile"), doc.get("profile_revision")) not in profiles:
         errors.append("%s: unknown profile %s r%s" % (rel, doc.get("profile"), doc.get("profile_revision")))
+    if doc.get("format") == "yaml" and doc.get("profile") in YAML_JCS_PROFILES:
+        errors.append("%s: YAML projection profiles require static canonical expectations" % rel)
     gen = doc.get("generator")
     if (
         not isinstance(gen, str)

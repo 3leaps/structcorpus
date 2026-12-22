@@ -69,6 +69,12 @@ syntax and canonical-output expectations, and refusal vocabulary are defined
 in [DDR-0016](docs/decisions/DDR-0016-json-format.md). The aggregate holds
 both formats, so a reader selects records by `format`.
 
+For YAML to canonical JSON, select YAML records with
+`expectations.canonical` in the static shard. The
+[projection profiles](docs/decisions/DDR-0017-yaml-jcs-projection.md)
+cover 75 cases. Readers of YAML events or values should select records
+with the corresponding expectation layer.
+
 See [PDR-0001](docs/decisions/PDR-0001-staged-releases.md) for the release
 stages.
 
