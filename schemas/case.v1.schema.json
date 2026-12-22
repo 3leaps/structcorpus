@@ -156,7 +156,13 @@
           "else": {"not": {"required": ["limit"]}}
         }
       },
-      "oneOf": [{"required": ["output"]}, {"required": ["error"]}]
+      "oneOf": [{"required": ["output"]}, {"required": ["error"]}],
+      "if": {"properties": {"profile": {"const": "jcs-rfc8785-v0-merge-apply"}}},
+      "then": {
+        "properties": {
+          "error": {"properties": {"kind": {"not": {"const": "merge_key_rejected"}}}}
+        }
+      }
     },
     "events": {
       "type": "object",

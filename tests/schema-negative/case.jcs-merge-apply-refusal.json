@@ -1,0 +1,47 @@
+{
+  "category": "jcs-rfc8785-v0",
+  "classifiers": {
+    "access-tier": "public",
+    "sensitivity": "0-public"
+  },
+  "dialect": "yaml-1.2.2",
+  "execution": {
+    "hazards": [],
+    "tier": "conformance"
+  },
+  "expectations": {
+    "canonical": [
+      {
+        "error": {
+          "kind": "merge_key_rejected",
+          "phase": "structure"
+        },
+        "profile": "jcs-rfc8785-v0-merge-apply",
+        "profile_revision": 1
+      }
+    ]
+  },
+  "format": "yaml",
+  "id": "yaml.jcs-rfc8785-v0.merge-key-rejected",
+  "input": {
+    "bytes": 47,
+    "path": "fixtures/yaml/jcs-rfc8785-v0-merge-key-rejected.yaml",
+    "sha256": "71613f4d1e54afec42a1c0344733d515a31d729d09841634d22a830080ed01e4"
+  },
+  "provenance": {
+    "license": "MIT OR Apache-2.0",
+    "method": "Verbatim input and expected result from the pinned YAML projection vectors. Refusal phases are assigned by this corpus.",
+    "origin": "public-source",
+    "upstream": {
+      "id": "merge-key-rejected",
+      "name": "canondocs"
+    }
+  },
+  "review": {
+    "author": "devlead",
+    "rationale": "The default profile refuses an unquoted merge key.",
+    "status": "provisional"
+  },
+  "revision": 1,
+  "schema_version": "case/v1"
+}
