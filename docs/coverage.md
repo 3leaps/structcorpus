@@ -9,6 +9,7 @@ Release stages are defined in
 | Case, profile, span-convention, and upstream-lock schemas (DDR-0003) | Implemented |
 | Canonical JSON (JCS subset) serializer | Implemented |
 | Example cases: one per expectation layer, all `provisional` | Implemented (8) |
+| YAML to RFC 8785 projection, including merge policy and depth boundaries ([DDR-0017](decisions/DDR-0017-yaml-jcs-projection.md)) | 28 canonical outputs and 47 refusals, provisional |
 | Scalar resolution, duplicate-key, and numeric truth generator (59,484 generated cases, `yamlprims-core` r1, provisional) | Implemented |
 | Typed-conversion expectations (DDR-0005): integer widths, `f32`, `f64`, `bool`, `string`, `option-bool` | Implemented (numbers and booleans r2) |
 | Hand-checked boundary goldens, including merge `apply` and `as-key` profiles (125 cases) | Implemented, provisional |

@@ -1,0 +1,54 @@
+{
+  "category": "jcs-rfc8785-v0",
+  "classifiers": {
+    "access-tier": "public",
+    "sensitivity": "0-public"
+  },
+  "dialect": "yaml-1.2.2",
+  "execution": {
+    "budgets": {
+      "memory_bytes": 536870912,
+      "output_bytes": 65536,
+      "wall_ms": 2000
+    },
+    "hazards": [
+      "deep-nesting"
+    ],
+    "tier": "conformance"
+  },
+  "expectations": {
+    "canonical": [
+      {
+        "error": {
+          "kind": "too_deep",
+          "phase": "limit"
+        },
+        "profile": "jcs-rfc8785-v0",
+        "profile_revision": 1
+      }
+    ]
+  },
+  "format": "yaml",
+  "id": "yaml.jcs-rfc8785-v0.depth-65-refused",
+  "input": {
+    "bytes": 131,
+    "path": "fixtures/yaml/jcs-rfc8785-v0-depth-65-refused.yaml",
+    "sha256": "8ba4b100c564d69868ecd6a545de95dc9613bcad593859d8d27d2f6aa3d4407e"
+  },
+  "provenance": {
+    "license": "MIT OR Apache-2.0",
+    "method": "Verbatim input and expected result from the pinned YAML projection vectors. Refusal phases are assigned by this corpus.",
+    "origin": "public-source",
+    "upstream": {
+      "id": "depth-65-refused",
+      "name": "canondocs"
+    }
+  },
+  "review": {
+    "author": "devlead",
+    "rationale": "Depth 65 exceeds the projection limit of 64.",
+    "status": "provisional"
+  },
+  "revision": 1,
+  "schema_version": "case/v1"
+}

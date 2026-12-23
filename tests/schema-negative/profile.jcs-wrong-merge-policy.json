@@ -1,0 +1,41 @@
+{
+  "schema_version": "profile/v1",
+  "id": "jcs-rfc8785-v0",
+  "revision": 1,
+  "dialect": "yaml-1.2.2",
+  "scalar_schema": "core",
+  "policy": {
+    "duplicate_keys": "reject",
+    "merge_keys": "apply",
+    "integer_range": "safe-integer",
+    "documents": "single",
+    "unknown_tags": "reject"
+  },
+  "projection": {
+    "scheme": "jcs-rfc8785-v0",
+    "max_depth": 64
+  },
+  "cites": [
+    {
+      "title": "YAML Core Schema",
+      "url": "https://yaml.org/spec/1.2.2/#103-core-schema",
+      "revision": "1.2.2"
+    },
+    {
+      "title": "The I-JSON Message Format",
+      "url": "https://www.rfc-editor.org/rfc/rfc7493",
+      "revision": "RFC 7493"
+    },
+    {
+      "title": "JSON Canonicalization Scheme",
+      "url": "https://www.rfc-editor.org/rfc/rfc8785",
+      "revision": "RFC 8785"
+    },
+    {
+      "title": "YAML input",
+      "url": "https://github.com/3leaps/canondocs/blob/8c8e0d0432c3e39fea42c8475a7614f6cc0c67a6/README.md#yaml-input",
+      "revision": "v0.2.0"
+    }
+  ],
+  "description": "Project one YAML Core document to I-JSON and serialize as RFC 8785 UTF-8. Require string keys, safe integers, finite floats and no Unicode noncharacters. Expand aliases. Refuse plain merge keys. Quoted << is a string key."
+}
